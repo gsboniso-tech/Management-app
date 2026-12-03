@@ -1,0 +1,2446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PE&amp;A Vehicle Monitoring &amp; Fuel Record System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono for telemetry/codes -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS (xlsx) for genuine Excel spreadsheet exports -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- QRCode.js for rendering scannable QR codes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            toyota: {
+              red: '#EB0A1E',
+              dark: '#B80616',
+              slate: '#0F172A',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Custom subtle scrollbars and print/table refinements */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Operational Header Bar -->
+  <header class="bg-slate-900 text-white border-b-4 border-toyota-red sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+        <!-- Brand & Document Reference -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-toyota-red flex items-center justify-center shadow-inner shrink-0">
+            <i data-lucide="car-front" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-extrabold tracking-tight uppercase">
+                PE&amp;A Fleet &amp; Fuel Monitor
+              </h1>
+              <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                PE&amp;A.SD 7550.1
+              </span>
+            </div>
+            <p class="text-xs text-slate-400 hidden sm:block">
+              Vehicle Check-In/Out, TSAM Internal Fuel Log &amp; Fleet Registry
+            </p>
+          </div>
+        </div>
+
+        <!-- Right Controls: QR Modal Trigger & Storage Status -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div id="storage-badge" class="hidden md:flex items-center gap-1.5 text-xs font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-800/70 px-3 py-1.5 rounded-lg">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>Local DB Synced</span>
+          </div>
+
+          <button
+            id="open-qr-modal-btn"
+            type="button"
+            class="inline-flex items-center gap-2 bg-toyota-red hover:bg-toyota-dark active:scale-[0.99] text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl shadow transition cursor-pointer"
+          >
+            <i data-lucide="qr-code" class="w-4 h-4"></i>
+            <span>QR Pass &amp; Scan</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar pt-1" aria-label="Primary Views">
+        <button
+          id="tab-driver"
+          type="button"
+          data-view="driver"
+          class="view-tab flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 transition whitespace-nowrap cursor-pointer bg-white text-slate-900 border-toyota-red"
+        >
+          <i data-lucide="smartphone" class="w-4 h-4 text-toyota-red"></i>
+          <span>Driver Check-In / Out</span>
+        </button>
+
+        <button
+          id="tab-admin-logs"
+          type="button"
+          data-view="admin-logs"
+          class="view-tab flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 transition whitespace-nowrap cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/70 border-transparent"
+        >
+          <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+          <span>Admin Logs &amp; Fuel Sheet</span>
+          <span id="logs-count-pill" class="ml-0.5 text-[11px] font-mono px-1.5 py-0.2 rounded-full bg-slate-700 text-slate-200">0</span>
+        </button>
+
+        <button
+          id="tab-vehicles"
+          type="button"
+          data-view="vehicles"
+          class="view-tab flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 transition whitespace-nowrap cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/70 border-transparent"
+        >
+          <i data-lucide="database" class="w-4 h-4"></i>
+          <span>Vehicle Database</span>
+          <span id="vehicles-count-pill" class="ml-0.5 text-[11px] font-mono px-1.5 py-0.2 rounded-full bg-slate-700 text-slate-200">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Toast / Notification Banner -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7">
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: DRIVER QR CHECK-IN / CHECK-OUT GUI (MOBILE-FIRST)            -->
+    <!-- ===================================================================== -->
+    <section id="view-driver" class="view-section animate-fade-in">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Left / Main Mobile-Friendly Form Column -->
+        <div class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <!-- Form Banner -->
+          <div class="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-toyota-red text-white text-xs font-bold">1</span>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900">Mobile Vehicle &amp; Fuel Check-In</h2>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Scan the bay QR code or complete your trip &amp; TSAM fuel details below.
+              </p>
+            </div>
+            <button
+              id="reset-driver-form-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-300 px-3 py-1.5 rounded-lg transition cursor-pointer"
+            >
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span>Clear Form</span>
+            </button>
+          </div>
+
+          <form id="driver-log-form" class="p-4 sm:p-6 space-y-6" novalidate>
+            <!-- Validation / Status Alert Box inside Form -->
+            <div id="form-error-box" class="hidden rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs sm:text-sm text-red-800 flex items-start gap-2.5">
+              <i data-lucide="alert-circle" class="w-5 h-5 text-red-600 shrink-0 mt-0.5"></i>
+              <div id="form-error-text" class="font-medium"></div>
+            </div>
+
+            <!-- Section A: Driver & Date/Time -->
+            <div class="space-y-4">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                <i data-lucide="user-check" class="w-4 h-4 text-toyota-red"></i>
+                <span>Driver &amp; Timestamp Identifiers</span>
+              </h3>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Driver Name(s) -->
+                <div class="sm:col-span-2">
+                  <label for="driver-names" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Driver Name(s) <span class="text-toyota-red">*</span>
+                  </label>
+                  <input
+                    id="driver-names"
+                    name="driverNames"
+                    type="text"
+                    required
+                    placeholder="Enter your name (or co-driver name)"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition"
+                  />
+                  <p class="text-[11px] text-slate-500 mt-1">
+                    Enter your name (or separate multiple drivers with a comma or "&amp;"). Past driver names are hidden from drivers.
+                  </p>
+                </div>
+
+                <!-- Date -->
+                <div>
+                  <label for="log-date" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Date <span class="text-toyota-red">*</span>
+                  </label>
+                  <input
+                    id="log-date"
+                    name="date"
+                    type="date"
+                    required
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition"
+                  />
+                </div>
+
+                <!-- Time -->
+                <div>
+                  <label for="log-time" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Time <span class="text-toyota-red">*</span>
+                  </label>
+                  <input
+                    id="log-time"
+                    name="time"
+                    type="time"
+                    required
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <hr class="border-slate-200" />
+
+            <!-- Section B: Vehicle Identifier & Auto-Fill -->
+            <div class="space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                  <i data-lucide="car" class="w-4 h-4 text-toyota-red"></i>
+                  <span>Vehicle Identifier &amp; Auto-Fill</span>
+                </h3>
+                <span class="text-[11px] font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                  Auto-fills plate, make &amp; last km by Vehicle Code
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <!-- Vehicle Code Input + Dropdown Helper -->
+                <div>
+                  <label for="vehicle-code-input" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Vehicle Code <span class="text-toyota-red">*</span>
+                  </label>
+                  <input
+                    id="vehicle-code-input"
+                    name="vehicleCode"
+                    type="text"
+                    list="vehicle-codes-datalist"
+                    required
+                    placeholder="e.g., VH-001"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono font-semibold uppercase text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition"
+                  />
+                  <datalist id="vehicle-codes-datalist"></datalist>
+                </div>
+
+                <!-- Quick Select Active Fleet Dropdown -->
+                <div class="sm:col-span-2">
+                  <label for="vehicle-quick-select" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Or Select Active Fleet Vehicle
+                  </label>
+                  <select
+                    id="vehicle-quick-select"
+                    class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition cursor-pointer"
+                  >
+                    <option value="">-- Choose a vehicle to auto-fill --</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Auto-Filled Read-Only / Locked Vehicle Card -->
+              <div id="autofill-vehicle-card" class="rounded-xl bg-slate-900 text-white p-4 border border-slate-800 transition-all">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                  <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                    Matched Fleet Record
+                  </span>
+                  <span id="vehicle-match-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    Enter or select a Vehicle Code
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="bg-slate-800/90 rounded-lg p-3 border border-slate-700/80">
+                    <div class="text-[11px] text-slate-400 mb-0.5">Number Plate (Reg)</div>
+                    <div id="autofill-plate" class="text-sm font-mono font-bold text-white">—</div>
+                  </div>
+                  <div class="bg-slate-800/90 rounded-lg p-3 border border-slate-700/80">
+                    <div class="text-[11px] text-slate-400 mb-0.5">Make / Vehicle Type</div>
+                    <div id="autofill-make" class="text-sm font-semibold text-white truncate">—</div>
+                  </div>
+                  <div class="bg-slate-800/90 rounded-lg p-3 border border-slate-700/80">
+                    <div class="text-[11px] text-slate-400 mb-0.5">Last Recorded Mileage</div>
+                    <div id="autofill-last-km" class="text-sm font-mono font-bold text-emerald-400">— km</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Opening KM & Closing KM -->
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+                <div>
+                  <label for="opening-km" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Opening Km <span class="text-toyota-red">*</span>
+                  </label>
+                  <input
+                    id="opening-km"
+                    name="openingKm"
+                    type="number"
+                    step="1"
+                    min="0"
+                    required
+                    placeholder="Auto-filled from last km"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition"
+                  />
+                </div>
+
+                <div>
+                  <label for="closing-km" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Closing Km <span class="text-xs font-normal text-slate-400">(if returning)</span>
+                  </label>
+                  <input
+                    id="closing-km"
+                    name="closingKm"
+                    type="number"
+                    step="1"
+                    min="0"
+                    placeholder="Optional at check-out"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition"
+                  />
+                </div>
+
+                <div>
+                  <label class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Calculated Trip Distance
+                  </label>
+                  <div id="trip-distance-preview" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono font-semibold text-slate-600">
+                    0 km
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <hr class="border-slate-200" />
+
+            <!-- Section C: Purpose & Reference Sheet Categories -->
+            <div class="space-y-4">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                <i data-lucide="route" class="w-4 h-4 text-toyota-red"></i>
+                <span>Trip Purpose &amp; PE&amp;A Sheet Category</span>
+              </h3>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="trip-purpose" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Purpose / Category <span class="text-xs font-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <select
+                    id="trip-purpose"
+                    name="purpose"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition cursor-pointer"
+                  >
+                    <option value="">-- Select Purpose (Optional) --</option>
+                    <option value="Visiting Supplier">Visiting Supplier</option>
+                    <option value="Overnight">Overnight</option>
+                    <option value="Workshop">Workshop</option>
+                    <option value="Durability">Durability</option>
+                    <option value="SP Test">SP Test</option>
+                    <option value="Off Line">Off Line</option>
+                    <option value="Dyno Room">Dyno Room</option>
+                    <option value="Press Cars">Press Cars</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label for="job-or-notes" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Job No. / Trip Notes <span class="text-xs font-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <input
+                    id="job-or-notes"
+                    name="jobOrNotes"
+                    type="text"
+                    placeholder="e.g., Job #4092, Durban supplier run"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none transition"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <hr class="border-slate-200" />
+
+            <!-- Section D: TSAM Internal Fuel Refill Option -->
+            <div class="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:p-5 space-y-4">
+              <div class="flex items-start sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-700 shrink-0 mt-0.5 sm:mt-0">
+                    <i data-lucide="fuel" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <label for="tsam-fuel-toggle" class="text-sm sm:text-base font-bold text-slate-900 cursor-pointer block">
+                      Filled Fuel at TSAM (Internal Pump)?
+                    </label>
+                    <p class="text-xs text-slate-600">
+                      Enable if fuel was drawn from the internal TSAM bowser/pump during this trip.
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Toggle Switch -->
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input id="tsam-fuel-toggle" type="checkbox" class="sr-only peer" />
+                  <div class="w-12 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-amber-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
+                </label>
+              </div>
+
+              <!-- Expandable TSAM Fuel Details -->
+              <div id="tsam-fuel-fields" class="hidden pt-3 border-t border-amber-200/80 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label for="pump-opening-reading" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1.5">
+                      Pump Opening Reading <span class="text-toyota-red">*</span>
+                    </label>
+                    <input
+                      id="pump-opening-reading"
+                      name="pumpOpening"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="e.g., 14820.5"
+                      class="w-full rounded-xl border border-amber-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label for="litres-filled" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1.5">
+                      Litres Filled (L) <span class="text-toyota-red">*</span>
+                    </label>
+                    <input
+                      id="litres-filled"
+                      name="litresFilled"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      placeholder="e.g., 45.0"
+                      class="w-full rounded-xl border border-amber-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label for="pump-closing-reading" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1.5">
+                      Pump Closing Reading
+                    </label>
+                    <input
+                      id="pump-closing-reading"
+                      name="pumpClosing"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="Auto-calc or enter"
+                      class="w-full rounded-xl border border-amber-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 outline-none transition"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label for="fuel-bucket" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1.5">
+                    Fuel Record Sheet Bucket (PE&amp;A Columns)
+                  </label>
+                  <select
+                    id="fuel-bucket"
+                    name="fuelBucket"
+                    class="w-full sm:w-1/2 rounded-xl border border-amber-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 outline-none transition cursor-pointer"
+                  >
+                    <option value="Workshop">Workshop</option>
+                    <option value="Durability">Durability</option>
+                    <option value="SP Test">SP Test</option>
+                    <option value="Off Line">Off Line</option>
+                    <option value="Dyno Room">Dyno Room</option>
+                    <option value="Press Cars">Press Cars</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <hr class="border-slate-200" />
+
+            <!-- Section E: Defects / Missing Spare Tyre & Photo Upload -->
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+                  <i data-lucide="camera" class="w-4 h-4 text-toyota-red"></i>
+                  <span>Inspection Photos — Defects or Missing Spare Tyre</span>
+                </h3>
+
+                <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-1.5 rounded-xl cursor-pointer select-none">
+                  <input
+                    id="defect-flag-checkbox"
+                    type="checkbox"
+                    class="w-4 h-4 rounded text-toyota-red focus:ring-toyota-red cursor-pointer"
+                  />
+                  <span>Flag Defect / Missing Spare Tyre</span>
+                </label>
+              </div>
+
+              <div>
+                <label
+                  for="defect-photos-input"
+                  class="flex flex-col items-center justify-center w-full border-2 border-dashed border-slate-300 hover:border-toyota-red bg-white rounded-xl p-5 text-center cursor-pointer transition"
+                >
+                  <i data-lucide="image-plus" class="w-7 h-7 text-slate-400 mb-1.5"></i>
+                  <span class="text-sm font-semibold text-slate-700">
+                    Tap to take or upload photo(s)
+                  </span>
+                  <span class="text-xs text-slate-400 mt-0.5">
+                    Supports camera capture &amp; gallery (scratches, dents, warning lights, missing spare tyre)
+                  </span>
+                  <input
+                    id="defect-photos-input"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    multiple
+                    class="hidden"
+                  />
+                </label>
+              </div>
+
+              <!-- Photo Previews Grid -->
+              <div id="photo-previews-container" class="grid grid-cols-2 sm:grid-cols-4 gap-3 hidden"></div>
+            </div>
+
+            <!-- Submit Button -->
+            <div class="pt-2">
+              <button
+                id="submit-driver-log-btn"
+                type="submit"
+                class="w-full py-3.5 px-6 rounded-xl bg-toyota-red hover:bg-toyota-dark active:scale-[0.995] text-white font-bold text-sm sm:text-base shadow-md flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                <span>Submit Vehicle &amp; Fuel Record</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right Column: Quick QR Scan Card & Recent Activity -->
+        <div class="lg:col-span-4 space-y-6">
+          <!-- QR Code Card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="qr-code" class="w-4 h-4 text-toyota-red"></i>
+                <span>Phone QR Check-In</span>
+              </h3>
+              <span class="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">LIVE QR</span>
+            </div>
+
+            <p class="text-xs text-slate-600 mb-4">
+              Point your phone camera at this QR code to open the check-in screen, or click below to simulate a phone scan right here.
+            </p>
+
+            <div class="flex flex-col items-center justify-center bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4">
+              <div id="inline-qrcode" class="bg-white p-2.5 rounded-lg shadow-xs"></div>
+              <span id="qr-target-url-label" class="text-[11px] font-mono text-slate-400 mt-2.5 break-all text-center max-w-full"></span>
+            </div>
+
+            <button
+              id="simulate-scan-btn"
+              type="button"
+              class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <i data-lucide="scan-line" class="w-4 h-4 text-emerald-400"></i>
+              <span>Simulate Mobile QR Scan</span>
+            </button>
+          </div>
+
+          <!-- Recent Submissions Mini-Feed -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="gauge" class="w-4 h-4 text-toyota-red"></i>
+                <span>Fleet Mileage Reference</span>
+              </h3>
+              <button
+                type="button"
+                onclick="switchView('admin-logs')"
+                class="text-xs font-semibold text-toyota-red hover:underline cursor-pointer"
+              >
+                Admin Logs →
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 mb-2.5">
+              Shows active vehicle mileage only. Previous driver names are restricted to Admin.
+            </p>
+            <div id="recent-mini-feed" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: ADMIN DASHBOARD, LOGS TABLE & EXCEL EXPORT                    -->
+    <!-- ===================================================================== -->
+    <section id="view-admin-logs" class="view-section hidden animate-fade-in space-y-6">
+
+      <!-- Top Action Header -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+        <div>
+          <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">
+            Admin Fuel &amp; Vehicle Movement Log
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500">
+            PE&amp;A Fuel Record overview with TSAM pump tracking, defect alerts, and Excel export.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            id="export-excel-btn"
+            type="button"
+            class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer"
+          >
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            <span>Export to Excel (.xlsx)</span>
+          </button>
+
+          <button
+            id="export-csv-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl transition cursor-pointer"
+          >
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1.5">
+            <span>TOTAL LOG ENTRIES</span>
+            <i data-lucide="clipboard-check" class="w-4 h-4 text-blue-600"></i>
+          </div>
+          <div id="kpi-total-trips" class="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">0</div>
+          <div id="kpi-total-km" class="text-[11px] text-slate-500 mt-1 font-mono">0 km total logged</div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1.5">
+            <span>TSAM FUEL ISSUED</span>
+            <i data-lucide="fuel" class="w-4 h-4 text-amber-600"></i>
+          </div>
+          <div id="kpi-total-fuel" class="text-2xl sm:text-3xl font-extrabold font-mono text-amber-700">0.0 L</div>
+          <div id="kpi-tsam-count" class="text-[11px] text-slate-500 mt-1">0 TSAM refuels</div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1.5">
+            <span>DEFECTS / SPARE ALERTS</span>
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-toyota-red"></i>
+          </div>
+          <div id="kpi-defect-count" class="text-2xl sm:text-3xl font-extrabold font-mono text-toyota-red">0</div>
+          <div id="kpi-photo-count" class="text-[11px] text-slate-500 mt-1">0 photos attached</div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1.5">
+            <span>ACTIVE FLEET</span>
+            <i data-lucide="car" class="w-4 h-4 text-emerald-600"></i>
+          </div>
+          <div id="kpi-active-vehicles" class="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">0</div>
+          <div id="kpi-sold-vehicles" class="text-[11px] text-slate-500 mt-1">0 sold/archived</div>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <!-- Search Driver / Plate / Code -->
+          <div class="lg:col-span-2 relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              id="filter-search"
+              type="text"
+              placeholder="Search driver, vehicle code, plate, or make..."
+              class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none"
+            />
+          </div>
+
+          <!-- Purpose Filter -->
+          <div>
+            <select
+              id="filter-purpose"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:border-toyota-red outline-none cursor-pointer"
+            >
+              <option value="ALL">All Purposes</option>
+              <option value="Visiting Supplier">Visiting Supplier</option>
+              <option value="Overnight">Overnight</option>
+              <option value="Workshop">Workshop</option>
+              <option value="Durability">Durability</option>
+              <option value="SP Test">SP Test</option>
+              <option value="Off Line">Off Line</option>
+              <option value="Dyno Room">Dyno Room</option>
+              <option value="Press Cars">Press Cars</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <!-- TSAM Fuel Filter -->
+          <div>
+            <select
+              id="filter-fuel"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:border-toyota-red outline-none cursor-pointer"
+            >
+              <option value="ALL">All Fuel Statuses</option>
+              <option value="TSAM_ONLY">TSAM Fuel Filled Only</option>
+              <option value="NO_FUEL">No TSAM Fuel</option>
+            </select>
+          </div>
+
+          <!-- Defects / Photos Filter -->
+          <div>
+            <select
+              id="filter-defects"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:border-toyota-red outline-none cursor-pointer"
+            >
+              <option value="ALL">All Inspections</option>
+              <option value="DEFECTS_OR_PHOTOS">Defects / Photos Only</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Logs Table Container -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-900 text-slate-200 text-[11px] font-mono uppercase tracking-wider">
+                <th class="py-3.5 px-3.5">Date / Time</th>
+                <th class="py-3.5 px-3.5">Driver Name(s)</th>
+                <th class="py-3.5 px-3.5">Vehicle (Code / Plate / Make)</th>
+                <th class="py-3.5 px-3.5">Open / Close Km</th>
+                <th class="py-3.5 px-3.5">Purpose</th>
+                <th class="py-3.5 px-3.5">TSAM Fuel</th>
+                <th class="py-3.5 px-3.5">Defects / Photos</th>
+                <th class="py-3.5 px-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-logs-tbody" class="divide-y divide-slate-200 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+
+        <!-- Empty State -->
+        <div id="admin-logs-empty" class="hidden p-10 text-center">
+          <i data-lucide="inbox" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
+          <p class="text-sm font-semibold text-slate-600">No matching vehicle logs found.</p>
+          <p class="text-xs text-slate-400 mt-1">Try adjusting your filters or submit a new driver check-in.</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: ADMIN VEHICLE DATABASE MANAGER                                -->
+    <!-- ===================================================================== -->
+    <section id="view-vehicles" class="view-section hidden animate-fade-in space-y-6">
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Add / Edit Vehicle Form Card -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 id="vehicle-form-title" class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="plus-circle" class="w-5 h-5 text-toyota-red"></i>
+              <span>Add New Fleet Vehicle</span>
+            </h2>
+            <button
+              id="cancel-edit-vehicle-btn"
+              type="button"
+              class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+            >
+              Cancel Edit
+            </button>
+          </div>
+
+          <form id="vehicle-db-form" class="space-y-4" novalidate>
+            <input type="hidden" id="editing-vehicle-original-code" value="" />
+
+            <div>
+              <label for="vdb-code" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1">
+                Vehicle Code <span class="text-toyota-red">*</span>
+              </label>
+              <input
+                id="vdb-code"
+                type="text"
+                required
+                placeholder="e.g., VH-004"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-mono font-semibold uppercase focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="vdb-plate" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1">
+                Number Plate / Registration <span class="text-toyota-red">*</span>
+              </label>
+              <input
+                id="vdb-plate"
+                type="text"
+                required
+                placeholder="e.g., ND 904-112"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-mono uppercase focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="vdb-make" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1">
+                Make / Vehicle Type <span class="text-toyota-red">*</span>
+              </label>
+              <input
+                id="vdb-make"
+                type="text"
+                required
+                placeholder="e.g., Toyota Hilux 2.8 GD-6"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="vdb-mileage" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1">
+                Current / Last Mileage (Km) <span class="text-toyota-red">*</span>
+              </label>
+              <input
+                id="vdb-mileage"
+                type="number"
+                min="0"
+                step="1"
+                required
+                placeholder="e.g., 24500"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-mono focus:border-toyota-red focus:ring-2 focus:ring-red-500/20 outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="vdb-status" class="block text-xs sm:text-sm font-semibold text-slate-800 mb-1">
+                Fleet Status
+              </label>
+              <select
+                id="vdb-status"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white focus:border-toyota-red outline-none cursor-pointer"
+              >
+                <option value="Active">Active (Available for Check-In)</option>
+                <option value="Sold">Sold / Decommissioned</option>
+              </select>
+            </div>
+
+            <button
+              id="save-vehicle-btn"
+              type="submit"
+              class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <i data-lucide="save" class="w-4 h-4 text-emerald-400"></i>
+              <span id="save-vehicle-btn-text">Save Vehicle to Database</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Fleet Vehicles Table Card -->
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Fleet Vehicles Registry</h3>
+              <p class="text-xs text-slate-500">
+                Powers automatic fill for Vehicle Code, Number Plate, Make, and Last Mileage.
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                id="toggle-show-sold-btn"
+                type="button"
+                class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 cursor-pointer"
+              >
+                Show Sold Vehicles
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600 text-[11px] font-mono uppercase tracking-wider border-b border-slate-200">
+                  <th class="py-3 px-4">Vehicle Code</th>
+                  <th class="py-3 px-4">Number Plate</th>
+                  <th class="py-3 px-4">Make / Type</th>
+                  <th class="py-3 px-4">Last Mileage</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="vehicles-tbody" class="divide-y divide-slate-200 text-xs sm:text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500 mt-auto">
+    PE&amp;A Fuel Record &amp; Vehicle Monitoring System • Reference Doc: PE&amp;A.SD 7550.1 • Data stored locally in browser
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: QR CODE GENERATOR & MOBILE SCAN LAUNCHER                     -->
+  <!-- ===================================================================== -->
+  <div id="qr-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <i data-lucide="qr-code" class="w-5 h-5 text-toyota-red"></i>
+          <h3 class="text-base font-extrabold text-slate-900">Driver Check-In QR Pass</h3>
+        </div>
+        <button id="close-qr-modal-btn" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <p class="text-xs sm:text-sm text-slate-600 mb-4">
+        Scan this QR code with your mobile phone camera to open the Driver Check-In / Out GUI, or customize a pre-filled vehicle code link below.
+      </p>
+
+      <!-- Optional Pre-fill Vehicle Code for QR -->
+      <div class="mb-4">
+        <label for="qr-prefill-code" class="block text-xs font-semibold text-slate-700 mb-1">
+          Optional Pre-Selected Vehicle Code in QR Link
+        </label>
+        <input
+          id="qr-prefill-code"
+          type="text"
+          placeholder="e.g., VH-001 (leave blank for general pass)"
+          class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono uppercase focus:border-toyota-red outline-none"
+        />
+      </div>
+
+      <div class="flex flex-col items-center justify-center bg-slate-50 border border-slate-200 rounded-2xl p-5 mb-5">
+        <div id="modal-qrcode" class="bg-white p-3 rounded-xl shadow-xs"></div>
+        <span id="modal-qr-url" class="text-[11px] font-mono text-slate-500 mt-3 break-all text-center"></span>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button
+          id="modal-simulate-scan-btn"
+          type="button"
+          class="flex-1 py-2.5 px-4 rounded-xl bg-toyota-red hover:bg-toyota-dark text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+        >
+          <i data-lucide="smartphone" class="w-4 h-4"></i>
+          <span>Open Mobile GUI Now</span>
+        </button>
+        <button
+          id="copy-qr-link-btn"
+          type="button"
+          class="py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+        >
+          <i data-lucide="copy" class="w-4 h-4"></i>
+          <span>Copy URL</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: ENTRY DETAIL & PHOTO INSPECTION MODAL                        -->
+  <!-- ===================================================================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 my-auto animate-fade-in max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+        <div>
+          <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Vehicle &amp; Fuel Log Details</h3>
+          <p id="detail-modal-subtitle" class="text-xs text-slate-500 font-mono"></p>
+        </div>
+        <button id="close-detail-modal-btn" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="detail-modal-body" class="space-y-4 text-xs sm:text-sm"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: CUSTOM CONFIRMATION DIALOG (NO BROWSER CONFIRM)              -->
+  <!-- ===================================================================== -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 animate-fade-in">
+      <h3 id="confirm-modal-title" class="text-base font-extrabold text-slate-900 mb-1.5">Confirm Action</h3>
+      <p id="confirm-modal-message" class="text-xs sm:text-sm text-slate-600 mb-5"></p>
+      <div class="flex justify-end gap-2.5">
+        <button
+          id="confirm-cancel-btn"
+          type="button"
+          class="px-4 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          id="confirm-ok-btn"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-toyota-red hover:bg-toyota-dark text-white text-xs sm:text-sm font-bold cursor-pointer"
+        >
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT                                                -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * Storage Keys & Seed Data
+     * Persists vehicles and check-in/fuel logs in localStorage so data survives
+     * page refreshes and view switches.
+     */
+    const STORAGE_KEYS = {
+      VEHICLES: 'pea_fleet_vehicles_v1',
+      LOGS: 'pea_fleet_logs_v1',
+    };
+
+    const SEED_VEHICLES = [
+      {
+        code: 'VH-001',
+        plate: 'ND 452-891',
+        make: 'Toyota Hilux 2.8 GD-6 Double Cab',
+        lastMileage: 48320,
+        status: 'Active',
+        updatedAt: '2026-11-28 08:15',
+      },
+      {
+        code: 'VH-002',
+        plate: 'ND 781-304',
+        make: 'Toyota Corolla Cross 1.8 XR',
+        lastMileage: 21640,
+        status: 'Active',
+        updatedAt: '2026-11-29 14:40',
+      },
+      {
+        code: 'VH-003',
+        plate: 'ND 190-652',
+        make: 'Toyota Fortuner 2.8 GD-6',
+        lastMileage: 63910,
+        status: 'Active',
+        updatedAt: '2026-11-30 07:50',
+      },
+    ];
+
+    const SEED_LOGS = [
+      {
+        id: 'LOG-1001',
+        date: '2026-11-28',
+        time: '08:15',
+        driverNames: 'Thabo Mkhize',
+        vehicleCode: 'VH-001',
+        plate: 'ND 452-891',
+        make: 'Toyota Hilux 2.8 GD-6 Double Cab',
+        openingKm: 48150,
+        closingKm: 48320,
+        kmDriven: 170,
+        purpose: 'Visiting Supplier',
+        jobOrNotes: 'Job #8821 - Prospecton component supplier visit',
+        tsamFuelFilled: true,
+        pumpOpening: 15210.0,
+        litresFilled: 42.5,
+        pumpClosing: 15252.5,
+        fuelBucket: 'Other',
+        defectFlag: false,
+        photos: [],
+        createdAt: '2026-11-28T08:15:00',
+      },
+      {
+        id: 'LOG-1002',
+        date: '2026-11-29',
+        time: '14:40',
+        driverNames: 'Priya Naidoo & Sipho Dlamini',
+        vehicleCode: 'VH-002',
+        plate: 'ND 781-304',
+        make: 'Toyota Corolla Cross 1.8 XR',
+        openingKm: 21510,
+        closingKm: 21640,
+        kmDriven: 130,
+        purpose: 'Durability',
+        jobOrNotes: 'Coastal test loop check',
+        tsamFuelFilled: true,
+        pumpOpening: 15252.5,
+        litresFilled: 28.0,
+        pumpClosing: 15280.5,
+        fuelBucket: 'Durability',
+        defectFlag: true,
+        photos: [],
+        createdAt: '2026-11-29T14:40:00',
+      },
+      {
+        id: 'LOG-1003',
+        date: '2026-11-30',
+        time: '07:50',
+        driverNames: 'Willem van der Merwe',
+        vehicleCode: 'VH-003',
+        plate: 'ND 190-652',
+        make: 'Toyota Fortuner 2.8 GD-6',
+        openingKm: 63910,
+        closingKm: null,
+        kmDriven: 0,
+        purpose: 'Overnight',
+        jobOrNotes: 'Overnight standby assignment',
+        tsamFuelFilled: false,
+        pumpOpening: null,
+        litresFilled: 0,
+        pumpClosing: null,
+        fuelBucket: '',
+        defectFlag: false,
+        photos: [],
+        createdAt: '2026-11-30T07:50:00',
+      },
+    ];
+
+    // Application State
+    let state = {
+      vehicles: [],
+      logs: [],
+      currentView: 'driver',
+      pendingPhotos: [], // Array of { name, dataUrl }
+      showSoldVehicles: false,
+      confirmCallback: null,
+    };
+
+    // Safe localStorage helpers
+    function loadFromStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return structuredClone(fallback);
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : structuredClone(fallback);
+      } catch (err) {
+        console.error('Storage read error:', err);
+        return structuredClone(fallback);
+      }
+    }
+
+    function saveToStorage(key, data) {
+      try {
+        localStorage.setItem(key, JSON.stringify(data));
+        updateStorageBadge(true);
+      } catch (err) {
+        console.error('Storage write error:', err);
+        updateStorageBadge(false);
+        showToast('Storage quota reached (possibly large photos). Try fewer/smaller photos.', 'error');
+      }
+    }
+
+    function updateStorageBadge(ok) {
+      const badge = document.getElementById('storage-badge');
+      if (!badge) return;
+      if (ok) {
+        badge.className = 'hidden md:flex items-center gap-1.5 text-xs font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-800/70 px-3 py-1.5 rounded-lg';
+        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Local DB Synced</span>';
+      } else {
+        badge.className = 'hidden md:flex items-center gap-1.5 text-xs font-medium bg-red-950/80 text-red-300 border border-red-800/70 px-3 py-1.5 rounded-lg';
+        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-red-400"></span><span>Storage Warning</span>';
+      }
+    }
+
+    // Toast notification helper (replaces browser alert)
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const isError = type === 'error';
+      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-semibold animate-fade-in ${
+        isError
+          ? 'bg-red-900 text-white border-red-700'
+          : 'bg-slate-900 text-white border-slate-700'
+      }`;
+      el.innerHTML = `
+        <i data-lucide="${isError ? 'alert-octagon' : 'check-circle-2'}" class="w-4 h-4 ${isError ? 'text-red-300' : 'text-emerald-400'} shrink-0"></i>
+        <span>${escapeHtml(message)}</span>
+      `;
+      container.appendChild(el);
+      lucide.createIcons();
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3400);
+    }
+
+    // Custom Confirm Modal helper (replaces browser confirm)
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-message').textContent = message;
+      state.confirmCallback = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeConfirmModal() {
+      state.confirmCallback = null;
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+
+    // HTML Escape utility
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Current Date & Time helpers
+    function setDefaultDateTime() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+
+      const dateInput = document.getElementById('log-date');
+      const timeInput = document.getElementById('log-time');
+      if (dateInput && !dateInput.value) dateInput.value = `${yyyy}-${mm}-${dd}`;
+      if (timeInput && !timeInput.value) timeInput.value = `${hh}:${min}`;
+    }
+
+    function resetDateTimeToNow() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('log-date').value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById('log-time').value = `${hh}:${min}`;
+    }
+
+    // Navigation View Switcher
+    function switchView(viewName) {
+      state.currentView = viewName;
+
+      document.querySelectorAll('.view-section').forEach((sec) => {
+        sec.classList.add('hidden');
+      });
+      const activeSec = document.getElementById(`view-${viewName}`);
+      if (activeSec) activeSec.classList.remove('hidden');
+
+      document.querySelectorAll('.view-tab').forEach((btn) => {
+        const isCurrent = btn.dataset.view === viewName;
+        if (isCurrent) {
+          btn.className =
+            'view-tab flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 transition whitespace-nowrap cursor-pointer bg-white text-slate-900 border-toyota-red';
+        } else {
+          btn.className =
+            'view-tab flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 transition whitespace-nowrap cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/70 border-transparent';
+        }
+      });
+
+      if (viewName === 'admin-logs') {
+        renderAdminLogsView();
+      } else if (viewName === 'vehicles') {
+        renderVehiclesTable();
+      } else if (viewName === 'driver') {
+        populateDriverSelectors();
+        renderRecentMiniFeed();
+      }
+      lucide.createIcons();
+    }
+
+    // =======================================================================
+    // VEHICLE AUTO-FILL LOGIC (DRIVER FORM)
+    // =======================================================================
+    function findVehicleByCode(code) {
+      if (!code) return null;
+      const normalized = code.trim().toUpperCase();
+      return state.vehicles.find((v) => v.code.toUpperCase() === normalized) || null;
+    }
+
+    function applyVehicleAutoFill(code, overwriteOpeningKm = true) {
+      const cleanCode = (code || '').trim().toUpperCase();
+      const matched = findVehicleByCode(cleanCode);
+
+      const plateEl = document.getElementById('autofill-plate');
+      const makeEl = document.getElementById('autofill-make');
+      const lastKmEl = document.getElementById('autofill-last-km');
+      const badgeEl = document.getElementById('vehicle-match-badge');
+      const openingKmInput = document.getElementById('opening-km');
+      const quickSelect = document.getElementById('vehicle-quick-select');
+
+      if (matched) {
+        plateEl.textContent = matched.plate;
+        makeEl.textContent = matched.make;
+        lastKmEl.textContent = `${Number(matched.lastMileage || 0).toLocaleString()} km`;
+
+        if (matched.status === 'Sold') {
+          badgeEl.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40';
+          badgeEl.textContent = 'Vehicle Marked Sold';
+        } else {
+          badgeEl.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          badgeEl.textContent = `Auto-Filled (${matched.code})`;
+        }
+
+        if (overwriteOpeningKm) {
+          openingKmInput.value = matched.lastMileage ?? 0;
+        }
+        if (quickSelect) {
+          quickSelect.value = matched.status === 'Active' ? matched.code : '';
+        }
+      } else {
+        plateEl.textContent = '—';
+        makeEl.textContent = '—';
+        lastKmEl.textContent = '— km';
+        badgeEl.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        badgeEl.textContent = cleanCode ? 'Code not in fleet DB' : 'Enter or select a Vehicle Code';
+        if (quickSelect) quickSelect.value = '';
+      }
+
+      updateTripDistancePreview();
+    }
+
+    function updateTripDistancePreview() {
+      const openVal = parseFloat(document.getElementById('opening-km').value);
+      const closeRaw = document.getElementById('closing-km').value;
+      const previewEl = document.getElementById('trip-distance-preview');
+
+      if (closeRaw === '' || isNaN(openVal)) {
+        previewEl.textContent = '0 km (Pending close)';
+        previewEl.className = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono font-semibold text-slate-500';
+        return;
+      }
+
+      const closeVal = parseFloat(closeRaw);
+      if (isNaN(closeVal)) {
+        previewEl.textContent = '0 km';
+        return;
+      }
+
+      const diff = closeVal - openVal;
+      if (diff < 0) {
+        previewEl.textContent = `${diff} km (Closing < Opening!)`;
+        previewEl.className = 'w-full rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm font-mono font-bold text-red-700';
+      } else {
+        previewEl.textContent = `+${diff.toLocaleString()} km`;
+        previewEl.className = 'w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-mono font-bold text-emerald-700';
+      }
+    }
+
+    function populateDriverSelectors() {
+      const activeVehicles = state.vehicles.filter((v) => v.status === 'Active');
+
+      // Datalist for all known codes
+      const datalist = document.getElementById('vehicle-codes-datalist');
+      datalist.innerHTML = activeVehicles
+        .map((v) => `<option value="${escapeHtml(v.code)}">${escapeHtml(v.plate)} - ${escapeHtml(v.make)}</option>`)
+        .join('');
+
+      // Dropdown selector
+      const selectEl = document.getElementById('vehicle-quick-select');
+      const currentSelected = selectEl.value;
+      selectEl.innerHTML =
+        '<option value="">-- Choose an active fleet vehicle --</option>' +
+        activeVehicles
+          .map(
+            (v) =>
+              `<option value="${escapeHtml(v.code)}">${escapeHtml(v.code)} • ${escapeHtml(v.plate)} (${escapeHtml(v.make)}) — ${Number(v.lastMileage).toLocaleString()} km</option>`
+          )
+          .join('');
+      if (activeVehicles.some((v) => v.code === currentSelected)) {
+        selectEl.value = currentSelected;
+      }
+    }
+
+    // =======================================================================
+    // PHOTO UPLOAD & COMPRESSION/PREVIEW (DEFECTS / SPARE TYRE)
+    // =======================================================================
+    function handlePhotoFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+
+      Array.from(fileList).forEach((file) => {
+        if (!file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          // Downscale image via canvas so localStorage stays lean and reliable
+          compressImageDataUrl(e.target.result, 900, 0.72, (compressedUrl) => {
+            state.pendingPhotos.push({
+              name: file.name || 'inspection-photo.jpg',
+              dataUrl: compressedUrl,
+            });
+            // Automatically check the defect flag when a photo is added
+            document.getElementById('defect-flag-checkbox').checked = true;
+            renderPhotoPreviews();
+          });
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function compressImageDataUrl(dataUrl, maxWidth, quality, callback) {
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        try {
+          callback(canvas.toDataURL('image/jpeg', quality));
+        } catch (err) {
+          callback(dataUrl);
+        }
+      };
+      img.onerror = () => callback(dataUrl);
+      img.src = dataUrl;
+    }
+
+    function renderPhotoPreviews() {
+      const container = document.getElementById('photo-previews-container');
+      if (state.pendingPhotos.length === 0) {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+      }
+
+      container.classList.remove('hidden');
+      container.innerHTML = state.pendingPhotos
+        .map(
+          (photo, idx) => `
+          <div class="relative group rounded-xl overflow-hidden border border-slate-300 bg-slate-100 aspect-square">
+            <img src="${photo.dataUrl}" alt="${escapeHtml(photo.name)}" class="w-full h-full object-cover" />
+            <button
+              type="button"
+              onclick="removePendingPhoto(${idx})"
+              title="Remove photo"
+              class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/80 hover:bg-toyota-red text-white flex items-center justify-center shadow cursor-pointer"
+            >
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+            <div class="absolute bottom-0 inset-x-0 bg-slate-900/70 text-white text-[10px] font-mono px-2 py-0.5 truncate">
+              ${escapeHtml(photo.name)}
+            </div>
+          </div>
+        `
+        )
+        .join('');
+      lucide.createIcons();
+    }
+
+    function removePendingPhoto(index) {
+      state.pendingPhotos.splice(index, 1);
+      renderPhotoPreviews();
+    }
+
+    // =======================================================================
+    // DRIVER FORM SUBMISSION
+    // =======================================================================
+    function showFormError(msg) {
+      const box = document.getElementById('form-error-box');
+      const text = document.getElementById('form-error-text');
+      text.textContent = msg;
+      box.classList.remove('hidden');
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function hideFormError() {
+      document.getElementById('form-error-box').classList.add('hidden');
+    }
+
+    function handleDriverFormSubmit(e) {
+      e.preventDefault();
+      hideFormError();
+
+      const driverNames = document.getElementById('driver-names').value.trim();
+      const date = document.getElementById('log-date').value;
+      const time = document.getElementById('log-time').value;
+      const vehicleCode = document.getElementById('vehicle-code-input').value.trim().toUpperCase();
+      const openingKmRaw = document.getElementById('opening-km').value;
+      const closingKmRaw = document.getElementById('closing-km').value;
+      const purpose = document.getElementById('trip-purpose').value;
+      const jobOrNotes = document.getElementById('job-or-notes').value.trim();
+
+      const tsamFuelFilled = document.getElementById('tsam-fuel-toggle').checked;
+      const pumpOpeningRaw = document.getElementById('pump-opening-reading').value;
+      const litresFilledRaw = document.getElementById('litres-filled').value;
+      const pumpClosingRaw = document.getElementById('pump-closing-reading').value;
+      const fuelBucket = document.getElementById('fuel-bucket').value;
+
+      const defectFlag = document.getElementById('defect-flag-checkbox').checked;
+
+      // Validation
+      if (!driverNames) {
+        return showFormError('Please enter at least one Driver Name.');
+      }
+      if (!date || !time) {
+        return showFormError('Please provide both Date and Time.');
+      }
+      if (!vehicleCode) {
+        return showFormError('Please enter or select a Vehicle Code.');
+      }
+
+      const openingKm = parseFloat(openingKmRaw);
+      if (openingKmRaw === '' || isNaN(openingKm) || openingKm < 0) {
+        return showFormError('Please enter a valid Opening Km (0 or greater).');
+      }
+
+      let closingKm = null;
+      let kmDriven = 0;
+      if (closingKmRaw !== '') {
+        closingKm = parseFloat(closingKmRaw);
+        if (isNaN(closingKm) || closingKm < 0) {
+          return showFormError('Closing Km must be a valid positive number.');
+        }
+        if (closingKm < openingKm) {
+          return showFormError(`Closing Km (${closingKm}) cannot be less than Opening Km (${openingKm}).`);
+        }
+        kmDriven = closingKm - openingKm;
+      }
+
+      let pumpOpening = null;
+      let litresFilled = 0;
+      let pumpClosing = null;
+
+      if (tsamFuelFilled) {
+        pumpOpening = parseFloat(pumpOpeningRaw);
+        litresFilled = parseFloat(litresFilledRaw);
+
+        if (pumpOpeningRaw === '' || isNaN(pumpOpening) || pumpOpening < 0) {
+          return showFormError('Please enter the TSAM Pump Opening Reading.');
+        }
+        if (litresFilledRaw === '' || isNaN(litresFilled) || litresFilled <= 0) {
+          return showFormError('Please enter how many Litres were filled at TSAM.');
+        }
+
+        if (pumpClosingRaw !== '') {
+          pumpClosing = parseFloat(pumpClosingRaw);
+          if (isNaN(pumpClosing) || pumpClosing < pumpOpening) {
+            return showFormError('Pump Closing Reading cannot be less than Pump Opening Reading.');
+          }
+        } else {
+          pumpClosing = Number((pumpOpening + litresFilled).toFixed(2));
+        }
+      }
+
+      // Resolve vehicle metadata (auto-filled from DB if present)
+      const matchedVehicle = findVehicleByCode(vehicleCode);
+      const plate = matchedVehicle ? matchedVehicle.plate : 'UNREGISTERED';
+      const make = matchedVehicle ? matchedVehicle.make : 'Manual / Unlisted Vehicle';
+
+      const newEntry = {
+        id: 'LOG-' + Date.now().toString().slice(-6),
+        date,
+        time,
+        driverNames,
+        vehicleCode,
+        plate,
+        make,
+        openingKm,
+        closingKm,
+        kmDriven,
+        purpose: purpose || 'General / Unspecified',
+        jobOrNotes,
+        tsamFuelFilled,
+        pumpOpening: tsamFuelFilled ? pumpOpening : null,
+        litresFilled: tsamFuelFilled ? litresFilled : 0,
+        pumpClosing: tsamFuelFilled ? pumpClosing : null,
+        fuelBucket: tsamFuelFilled ? fuelBucket : '',
+        defectFlag: defectFlag || state.pendingPhotos.length > 0,
+        photos: [...state.pendingPhotos],
+        createdAt: new Date().toISOString(),
+      };
+
+      state.logs.unshift(newEntry);
+      saveToStorage(STORAGE_KEYS.LOGS, state.logs);
+
+      // Update vehicle's last mileage in DB if vehicle exists
+      const latestMileage = closingKm !== null ? closingKm : openingKm;
+      if (matchedVehicle && latestMileage >= (matchedVehicle.lastMileage || 0)) {
+        matchedVehicle.lastMileage = latestMileage;
+        matchedVehicle.updatedAt = `${date} ${time}`;
+        saveToStorage(STORAGE_KEYS.VEHICLES, state.vehicles);
+      }
+
+      showToast(`Logged ${vehicleCode} (${driverNames}) successfully!`);
+      resetDriverForm(false);
+      renderRecentMiniFeed();
+      updateHeaderPills();
+    }
+
+    function resetDriverForm(clearDriverName = true) {
+      hideFormError();
+      if (clearDriverName) {
+        document.getElementById('driver-names').value = '';
+      }
+      resetDateTimeToNow();
+      document.getElementById('vehicle-code-input').value = '';
+      document.getElementById('vehicle-quick-select').value = '';
+      document.getElementById('opening-km').value = '';
+      document.getElementById('closing-km').value = '';
+      document.getElementById('trip-purpose').value = '';
+      document.getElementById('job-or-notes').value = '';
+
+      document.getElementById('tsam-fuel-toggle').checked = false;
+      document.getElementById('tsam-fuel-fields').classList.add('hidden');
+      document.getElementById('pump-opening-reading').value = '';
+      document.getElementById('litres-filled').value = '';
+      document.getElementById('pump-closing-reading').value = '';
+      document.getElementById('fuel-bucket').value = 'Workshop';
+
+      document.getElementById('defect-flag-checkbox').checked = false;
+      document.getElementById('defect-photos-input').value = '';
+      state.pendingPhotos = [];
+      renderPhotoPreviews();
+      applyVehicleAutoFill('', true);
+    }
+
+    function renderRecentMiniFeed() {
+      const container = document.getElementById('recent-mini-feed');
+      const activeVehicles = state.vehicles.filter((v) => v.status === 'Active');
+      if (activeVehicles.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-400 py-3 text-center">No active vehicles in registry.</p>';
+        return;
+      }
+
+      container.innerHTML = activeVehicles
+        .map(
+          (v) => `
+          <div
+            onclick="selectVehicleFromReference('${escapeHtml(v.code)}')"
+            class="p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50/70 hover:bg-white transition cursor-pointer"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-0.5 rounded">
+                ${escapeHtml(v.code)}
+              </span>
+              <span class="text-xs font-mono font-bold text-emerald-700">${Number(v.lastMileage || 0).toLocaleString()} km</span>
+            </div>
+            <div class="text-xs font-semibold text-slate-800 mt-1.5 truncate">${escapeHtml(v.make)}</div>
+            <div class="text-[11px] font-mono text-slate-500 mt-0.5">${escapeHtml(v.plate)} • Tap to auto-fill</div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function selectVehicleFromReference(code) {
+      const clean = (code || '').trim().toUpperCase();
+      document.getElementById('vehicle-code-input').value = clean;
+      applyVehicleAutoFill(clean, true);
+      showToast(`Selected ${clean} — last mileage auto-filled.`);
+    }
+
+      container.innerHTML = recent
+        .map(
+          (log) => `
+          <div
+            onclick="openEntryDetailModal('${escapeHtml(log.id)}')"
+            class="p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50/70 hover:bg-white transition cursor-pointer"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-0.5 rounded">
+                ${escapeHtml(log.vehicleCode)}
+              </span>
+              <span class="text-[11px] font-mono text-slate-400">${escapeHtml(log.date)} ${escapeHtml(log.time)}</span>
+            </div>
+            <div class="text-xs font-semibold text-slate-800 mt-1.5 truncate">${escapeHtml(log.driverNames)}</div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+              <span class="text-[11px] text-slate-500 font-mono">${Number(log.openingKm).toLocaleString()} km${log.closingKm !== null ? ` → ${Number(log.closingKm).toLocaleString()} km` : ''}</span>
+              ${
+                log.tsamFuelFilled
+                  ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">${log.litresFilled}L TSAM</span>`
+                  : ''
+              }
+              ${
+                log.defectFlag || (log.photos && log.photos.length > 0)
+                  ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">Defect/Photo</span>`
+                  : ''
+              }
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    // =======================================================================
+    // ADMIN LOGS TABLE, KPIs & DETAIL MODAL
+    // =======================================================================
+    function updateHeaderPills() {
+      document.getElementById('logs-count-pill').textContent = state.logs.length;
+      const activeCount = state.vehicles.filter((v) => v.status === 'Active').length;
+      document.getElementById('vehicles-count-pill').textContent = activeCount;
+    }
+
+    function getFilteredLogs() {
+      const q = (document.getElementById('filter-search').value || '').trim().toLowerCase();
+      const purpose = document.getElementById('filter-purpose').value;
+      const fuelFilter = document.getElementById('filter-fuel').value;
+      const defectFilter = document.getElementById('filter-defects').value;
+
+      return state.logs.filter((log) => {
+        if (q) {
+          const hay = `${log.driverNames} ${log.vehicleCode} ${log.plate} ${log.make} ${log.purpose} ${log.jobOrNotes || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if (purpose !== 'ALL' && log.purpose !== purpose) return false;
+        if (fuelFilter === 'TSAM_ONLY' && !log.tsamFuelFilled) return false;
+        if (fuelFilter === 'NO_FUEL' && log.tsamFuelFilled) return false;
+        if (defectFilter === 'DEFECTS_OR_PHOTOS') {
+          const hasPhoto = Array.isArray(log.photos) && log.photos.length > 0;
+          if (!log.defectFlag && !hasPhoto) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAdminLogsView() {
+      updateHeaderPills();
+
+      // KPI Calculations
+      const totalTrips = state.logs.length;
+      const totalKm = state.logs.reduce((acc, l) => acc + (Number(l.kmDriven) || 0), 0);
+      const tsamLogs = state.logs.filter((l) => l.tsamFuelFilled);
+      const totalFuel = tsamLogs.reduce((acc, l) => acc + (Number(l.litresFilled) || 0), 0);
+      const defectLogsCount = state.logs.filter((l) => l.defectFlag || (l.photos && l.photos.length > 0)).length;
+      const totalPhotosCount = state.logs.reduce((acc, l) => acc + (l.photos ? l.photos.length : 0), 0);
+      const activeVehiclesCount = state.vehicles.filter((v) => v.status === 'Active').length;
+      const soldVehiclesCount = state.vehicles.filter((v) => v.status === 'Sold').length;
+
+      document.getElementById('kpi-total-trips').textContent = totalTrips;
+      document.getElementById('kpi-total-km').textContent = `${totalKm.toLocaleString()} km driven`;
+      document.getElementById('kpi-total-fuel').textContent = `${totalFuel.toFixed(1)} L`;
+      document.getElementById('kpi-tsam-count').textContent = `${tsamLogs.length} TSAM refuel${tsamLogs.length === 1 ? '' : 's'}`;
+      document.getElementById('kpi-defect-count').textContent = defectLogsCount;
+      document.getElementById('kpi-photo-count').textContent = `${totalPhotosCount} photo${totalPhotosCount === 1 ? '' : 's'} attached`;
+      document.getElementById('kpi-active-vehicles').textContent = activeVehiclesCount;
+      document.getElementById('kpi-sold-vehicles').textContent = `${soldVehiclesCount} sold/archived`;
+
+      // Render Table Rows
+      const filtered = getFilteredLogs();
+      const tbody = document.getElementById('admin-logs-tbody');
+      const emptyState = document.getElementById('admin-logs-empty');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      tbody.innerHTML = filtered
+        .map((log) => {
+          const photoCount = log.photos ? log.photos.length : 0;
+          return `
+            <tr class="hover:bg-slate-50/90 transition">
+              <td class="py-3 px-3.5 whitespace-nowrap">
+                <div class="font-mono font-semibold text-slate-900">${escapeHtml(log.date)}</div>
+                <div class="font-mono text-xs text-slate-500">${escapeHtml(log.time)}</div>
+              </td>
+              <td class="py-3 px-3.5 font-semibold text-slate-800">
+                ${escapeHtml(log.driverNames)}
+                ${log.jobOrNotes ? `<div class="text-[11px] font-normal text-slate-500 truncate max-w-[180px]">${escapeHtml(log.jobOrNotes)}</div>` : ''}
+              </td>
+              <td class="py-3 px-3.5">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-900 text-white">${escapeHtml(log.vehicleCode)}</span>
+                  <span class="font-mono text-xs font-semibold text-slate-700">${escapeHtml(log.plate)}</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(log.make)}</div>
+              </td>
+              <td class="py-3 px-3.5 font-mono text-xs whitespace-nowrap">
+                <div>Open: <span class="font-semibold text-slate-800">${Number(log.openingKm).toLocaleString()}</span></div>
+                <div>Close: <span class="font-semibold text-slate-800">${log.closingKm !== null ? Number(log.closingKm).toLocaleString() : '—'}</span></div>
+                ${log.kmDriven > 0 ? `<div class="text-emerald-700 font-bold">+${Number(log.kmDriven).toLocaleString()} km</div>` : ''}
+              </td>
+              <td class="py-3 px-3.5 whitespace-nowrap">
+                <span class="inline-block text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                  ${escapeHtml(log.purpose)}
+                </span>
+              </td>
+              <td class="py-3 px-3.5 whitespace-nowrap">
+                ${
+                  log.tsamFuelFilled
+                    ? `
+                    <div class="inline-flex flex-col bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                      <span class="text-xs font-mono font-bold text-amber-900">${Number(log.litresFilled).toFixed(1)} L</span>
+                      <span class="text-[10px] font-mono text-amber-700">Pump: ${log.pumpOpening} → ${log.pumpClosing}</span>
+                      <span class="text-[10px] font-semibold text-amber-800">${escapeHtml(log.fuelBucket)}</span>
+                    </div>
+                  `
+                    : `<span class="text-xs text-slate-400 font-mono">No</span>`
+                }
+              </td>
+              <td class="py-3 px-3.5 whitespace-nowrap">
+                <div class="flex items-center gap-1.5">
+                  ${
+                    log.defectFlag
+                      ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">Flagged</span>`
+                      : `<span class="text-[11px] text-slate-400">OK</span>`
+                  }
+                  ${
+                    photoCount > 0
+                      ? `<span class="inline-flex items-center gap-1 text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                          <i data-lucide="image" class="w-3 h-3"></i>${photoCount}
+                        </span>`
+                      : ''
+                  }
+                </div>
+              </td>
+              <td class="py-3 px-3.5 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onclick="openEntryDetailModal('${escapeHtml(log.id)}')"
+                    title="Inspect entry & photos"
+                    class="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                  <button
+                    type="button"
+                    onclick="deleteLogEntry('${escapeHtml(log.id)}')"
+                    title="Delete entry"
+                    class="p-2 rounded-lg text-slate-400 hover:text-toyota-red hover:bg-red-50 transition cursor-pointer"
+                  >
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+      lucide.createIcons();
+    }
+
+    function openEntryDetailModal(logId) {
+      const log = state.logs.find((l) => l.id === logId);
+      if (!log) return;
+
+      document.getElementById('detail-modal-subtitle').textContent = `Entry ID: ${log.id} • Logged ${log.date} at ${log.time}`;
+      const body = document.getElementById('detail-modal-body');
+
+      const photosHtml =
+        log.photos && log.photos.length > 0
+          ? `
+          <div class="pt-2">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Attached Inspection Photos (${log.photos.length})</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${log.photos
+                .map(
+                  (p) => `
+                  <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                    <img src="${p.dataUrl}" alt="${escapeHtml(p.name)}" class="w-full h-48 object-cover" />
+                    <div class="px-3 py-1.5 text-xs font-mono text-slate-600 truncate">${escapeHtml(p.name)}</div>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+          </div>
+        `
+          : '';
+
+      body.innerHTML = `
+        <div class="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div><span class="text-slate-500 block text-xs">Driver Name(s)</span><strong class="text-slate-900">${escapeHtml(log.driverNames)}</strong></div>
+          <div><span class="text-slate-500 block text-xs">Purpose</span><strong class="text-slate-900">${escapeHtml(log.purpose)}</strong></div>
+          <div><span class="text-slate-500 block text-xs">Vehicle Code &amp; Plate</span><strong class="font-mono text-slate-900">${escapeHtml(log.vehicleCode)} • ${escapeHtml(log.plate)}</strong></div>
+          <div><span class="text-slate-500 block text-xs">Make / Type</span><strong class="text-slate-900">${escapeHtml(log.make)}</strong></div>
+          <div><span class="text-slate-500 block text-xs">Opening Km</span><strong class="font-mono text-slate-900">${Number(log.openingKm).toLocaleString()} km</strong></div>
+          <div><span class="text-slate-500 block text-xs">Closing Km (Driven)</span><strong class="font-mono text-slate-900">${log.closingKm !== null ? `${Number(log.closingKm).toLocaleString()} km (+${Number(log.kmDriven).toLocaleString()} km)` : 'Not entered'}</strong></div>
+        </div>
+
+        <div class="p-4 rounded-xl border ${log.tsamFuelFilled ? 'border-amber-200 bg-amber-50/70' : 'border-slate-200 bg-slate-50'}">
+          <div class="text-xs font-bold uppercase tracking-wider ${log.tsamFuelFilled ? 'text-amber-800' : 'text-slate-500'} mb-2">
+            TSAM Internal Fuel Record
+          </div>
+          ${
+            log.tsamFuelFilled
+              ? `
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
+                <div><span class="text-slate-500 block font-sans">Pump Open</span><strong>${log.pumpOpening}</strong></div>
+                <div><span class="text-slate-500 block font-sans">Litres Filled</span><strong class="text-amber-900 text-sm">${Number(log.litresFilled).toFixed(2)} L</strong></div>
+                <div><span class="text-slate-500 block font-sans">Pump Close</span><strong>${log.pumpClosing}</strong></div>
+                <div><span class="text-slate-500 block font-sans">Sheet Bucket</span><strong class="font-sans">${escapeHtml(log.fuelBucket)}</strong></div>
+              </div>
+            `
+              : `<p class="text-xs text-slate-500">No TSAM internal fuel refill recorded for this entry.</p>`
+          }
+        </div>
+
+        ${log.jobOrNotes ? `<div class="text-xs text-slate-600"><strong class="text-slate-800">Notes / Job No.:</strong> ${escapeHtml(log.jobOrNotes)}</div>` : ''}
+        <div class="text-xs">
+          <strong class="text-slate-800">Defect / Missing Spare Tyre Flag:</strong>
+          ${log.defectFlag ? '<span class="text-red-700 font-bold ml-1">YES — Flagged for inspection</span>' : '<span class="text-emerald-700 font-semibold ml-1">No defect flagged</span>'}
+        </div>
+
+        ${photosHtml}
+      `;
+
+      document.getElementById('detail-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function deleteLogEntry(logId) {
+      openConfirmModal(
+        'Delete Log Entry',
+        'Are you sure you want to permanently remove this vehicle/fuel record?',
+        () => {
+          state.logs = state.logs.filter((l) => l.id !== logId);
+          saveToStorage(STORAGE_KEYS.LOGS, state.logs);
+          renderAdminLogsView();
+          renderRecentMiniFeed();
+          showToast('Log entry deleted.');
+        }
+      );
+    }
+
+    // =======================================================================
+    // EXCEL (.XLSX) & CSV EXPORT (PE&A FUEL RECORD MAPPING)
+    // =======================================================================
+    function buildExportRows(logsList) {
+      return logsList.map((l) => ({
+        Date: l.date,
+        Time: l.time,
+        'Name(s)': l.driverNames,
+        'Vehicle Code': l.vehicleCode,
+        'Registration / Number Plate': l.plate,
+        'Make / Vehicle Type': l.make,
+        'Opening Km': Number(l.openingKm || 0),
+        'Closing Km': l.closingKm !== null && l.closingKm !== undefined ? Number(l.closingKm) : '',
+        'Km Driven': Number(l.kmDriven || 0),
+        Purpose: l.purpose,
+        'Job / Notes': l.jobOrNotes || '',
+        'TSAM Fuel Filled': l.tsamFuelFilled ? 'Yes' : 'No',
+        'Pump Opening Reading': l.tsamFuelFilled ? Number(l.pumpOpening || 0) : '',
+        'Litres Filled': l.tsamFuelFilled ? Number(l.litresFilled || 0) : 0,
+        'Pump Closing Reading': l.tsamFuelFilled ? Number(l.pumpClosing || 0) : '',
+        'Fuel Sheet Bucket': l.fuelBucket || '',
+        'Defect / Spare Tyre Flag': l.defectFlag ? 'Flagged' : 'OK',
+        'Photo Count': l.photos ? l.photos.length : 0,
+      }));
+    }
+
+    function exportToExcel() {
+      const rows = getFilteredLogs();
+      if (rows.length === 0) {
+        return showToast('No records to export under current filters.', 'error');
+      }
+
+      if (typeof XLSX === 'undefined') {
+        exportToCsv();
+        return;
+      }
+
+      try {
+        const sheetData = buildExportRows(rows);
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet(sheetData);
+
+        // Set reasonable column widths
+        ws['!cols'] = [
+          { wch: 12 }, { wch: 8 }, { wch: 24 }, { wch: 14 }, { wch: 18 },
+          { wch: 28 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 18 },
+          { wch: 24 }, { wch: 16 }, { wch: 20 }, { wch: 14 }, { wch: 20 },
+          { wch: 16 }, { wch: 18 }, { wch: 12 },
+        ];
+
+        XLSX.utils.book_append_sheet(wb, ws, 'PE&A Fuel & Trip Log');
+
+        // Add Summary Sheet matching PE&A Fuel Record totals
+        const totalLitres = rows.reduce((s, r) => s + (r.tsamFuelFilled ? Number(r.litresFilled || 0) : 0), 0);
+        const totalKm = rows.reduce((s, r) => s + Number(r.kmDriven || 0), 0);
+        const flaggedCount = rows.filter((r) => r.defectFlag || (r.photos && r.photos.length > 0)).length;
+
+        const summaryRows = [
+          { Metric: 'Document Reference', Value: 'PE&A.SD 7550.1 (PE&A Fuel Record)' },
+          { Metric: 'Exported On', Value: new Date().toLocaleString() },
+          { Metric: 'Total Log Entries', Value: rows.length },
+          { Metric: 'Total Km Driven', Value: totalKm },
+          { Metric: 'Total TSAM Fuel Issued (Litres)', Value: Number(totalLitres.toFixed(2)) },
+          { Metric: 'Flagged Defects / Missing Spare Tyre Entries', Value: flaggedCount },
+        ];
+        const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+        wsSummary['!cols'] = [{ wch: 38 }, { wch: 28 }];
+        XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+
+        const filename = `PEA_Fuel_Vehicle_Log_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        XLSX.writeFile(wb, filename);
+        showToast(`Exported ${rows.length} rows to ${filename}`);
+      } catch (err) {
+        console.error('Excel export failed:', err);
+        showToast('Excel export error; falling back to CSV.', 'error');
+        exportToCsv();
+      }
+    }
+
+    function exportToCsv() {
+      const rows = getFilteredLogs();
+      if (rows.length === 0) {
+        return showToast('No records to export.', 'error');
+      }
+      const data = buildExportRows(rows);
+      const headers = Object.keys(data[0]);
+      const csvLines = [
+        headers.map((h) => `"${String(h).replace(/"/g, '""')}"`).join(','),
+        ...data.map((row) =>
+          headers.map((h) => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(',')
+        ),
+      ];
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `PEA_Fuel_Vehicle_Log_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV downloaded successfully.');
+    }
+
+    // =======================================================================
+    // ADMIN VEHICLE DATABASE MANAGER
+    // =======================================================================
+    function renderVehiclesTable() {
+      const tbody = document.getElementById('vehicles-tbody');
+      const list = state.showSoldVehicles
+        ? state.vehicles
+        : state.vehicles.filter((v) => v.status !== 'Sold');
+
+      const toggleBtn = document.getElementById('toggle-show-sold-btn');
+      toggleBtn.textContent = state.showSoldVehicles ? 'Hide Sold Vehicles' : 'Show Sold Vehicles';
+
+      if (list.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="p-8 text-center text-slate-500 text-xs sm:text-sm">
+              No fleet vehicles displayed. Use the form on the left to add a vehicle.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = list
+        .map((v) => {
+          const isSold = v.status === 'Sold';
+          return `
+            <tr class="${isSold ? 'bg-slate-50/80 text-slate-400' : 'hover:bg-slate-50'} transition">
+              <td class="py-3 px-4 font-mono font-bold ${isSold ? 'text-slate-400' : 'text-slate-900'}">${escapeHtml(v.code)}</td>
+              <td class="py-3 px-4 font-mono font-semibold">${escapeHtml(v.plate)}</td>
+              <td class="py-3 px-4 font-medium ${isSold ? 'text-slate-400' : 'text-slate-800'}">${escapeHtml(v.make)}</td>
+              <td class="py-3 px-4 font-mono font-semibold ${isSold ? 'text-slate-400' : 'text-emerald-700'}">${Number(v.lastMileage || 0).toLocaleString()} km</td>
+              <td class="py-3 px-4">
+                ${
+                  isSold
+                    ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600">Sold</span>`
+                    : `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Active</span>`
+                }
+              </td>
+              <td class="py-3 px-4 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onclick="startEditVehicle('${escapeHtml(v.code)}')"
+                    class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  ${
+                    !isSold
+                      ? `<button
+                          type="button"
+                          onclick="markVehicleSold('${escapeHtml(v.code)}')"
+                          class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
+                        >
+                          Mark Sold
+                        </button>`
+                      : ''
+                  }
+                  <button
+                    type="button"
+                    onclick="removeVehiclePermanent('${escapeHtml(v.code)}')"
+                    title="Delete vehicle record"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-toyota-red hover:bg-red-50 cursor-pointer"
+                  >
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+      lucide.createIcons();
+      updateHeaderPills();
+    }
+
+    function startEditVehicle(code) {
+      const v = findVehicleByCode(code);
+      if (!v) return;
+
+      document.getElementById('editing-vehicle-original-code').value = v.code;
+      document.getElementById('vdb-code').value = v.code;
+      document.getElementById('vdb-plate').value = v.plate;
+      document.getElementById('vdb-make').value = v.make;
+      document.getElementById('vdb-mileage').value = v.lastMileage ?? 0;
+      document.getElementById('vdb-status').value = v.status || 'Active';
+
+      document.getElementById('vehicle-form-title').innerHTML =
+        '<i data-lucide="edit-3" class="w-5 h-5 text-toyota-red"></i><span>Edit Fleet Vehicle</span>';
+      document.getElementById('save-vehicle-btn-text').textContent = 'Update Vehicle Record';
+      document.getElementById('cancel-edit-vehicle-btn').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function resetVehicleForm() {
+      document.getElementById('editing-vehicle-original-code').value = '';
+      document.getElementById('vehicle-db-form').reset();
+      document.getElementById('vehicle-form-title').innerHTML =
+        '<i data-lucide="plus-circle" class="w-5 h-5 text-toyota-red"></i><span>Add New Fleet Vehicle</span>';
+      document.getElementById('save-vehicle-btn-text').textContent = 'Save Vehicle to Database';
+      document.getElementById('cancel-edit-vehicle-btn').classList.add('hidden');
+      lucide.createIcons();
+    }
+
+    function handleVehicleFormSubmit(e) {
+      e.preventDefault();
+      const origCode = document.getElementById('editing-vehicle-original-code').value.trim().toUpperCase();
+      const code = document.getElementById('vdb-code').value.trim().toUpperCase();
+      const plate = document.getElementById('vdb-plate').value.trim().toUpperCase();
+      const make = document.getElementById('vdb-make').value.trim();
+      const mileage = parseFloat(document.getElementById('vdb-mileage').value);
+      const status = document.getElementById('vdb-status').value;
+
+      if (!code || !plate || !make || isNaN(mileage) || mileage < 0) {
+        return showToast('Please fill all required vehicle fields with valid mileage.', 'error');
+      }
+
+      const duplicate = state.vehicles.find(
+        (v) => v.code.toUpperCase() === code && v.code.toUpperCase() !== origCode
+      );
+      if (duplicate) {
+        return showToast(`Vehicle Code "${code}" already exists in database.`, 'error');
+      }
+
+      const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      const record = { code, plate, make, lastMileage: mileage, status, updatedAt: nowStr };
+
+      if (origCode) {
+        const idx = state.vehicles.findIndex((v) => v.code.toUpperCase() === origCode);
+        if (idx !== -1) state.vehicles[idx] = record;
+        showToast(`Updated vehicle ${code}.`);
+      } else {
+        state.vehicles.push(record);
+        showToast(`Added vehicle ${code} to database.`);
+      }
+
+      saveToStorage(STORAGE_KEYS.VEHICLES, state.vehicles);
+      resetVehicleForm();
+      renderVehiclesTable();
+      populateDriverSelectors();
+    }
+
+    function markVehicleSold(code) {
+      openConfirmModal(
+        'Mark Vehicle as Sold',
+        `Mark ${code} as Sold? It will be hidden from the active driver check-in dropdown while keeping historical logs intact.`,
+        () => {
+          const v = findVehicleByCode(code);
+          if (v) {
+            v.status = 'Sold';
+            saveToStorage(STORAGE_KEYS.VEHICLES, state.vehicles);
+            renderVehiclesTable();
+            populateDriverSelectors();
+            showToast(`${code} marked as Sold.`);
+          }
+        }
+      );
+    }
+
+    function removeVehiclePermanent(code) {
+      openConfirmModal(
+        'Remove Vehicle from Database',
+        `Permanently remove ${code} from the fleet database? Historical logs will remain in the Admin Logs table.`,
+        () => {
+          state.vehicles = state.vehicles.filter((v) => v.code.toUpperCase() !== code.toUpperCase());
+          saveToStorage(STORAGE_KEYS.VEHICLES, state.vehicles);
+          renderVehiclesTable();
+          populateDriverSelectors();
+          showToast(`Removed ${code} from fleet database.`);
+        }
+      );
+    }
+
+    // =======================================================================
+    // QR CODE RENDERING & SIMULATION
+    // =======================================================================
+    function buildQrTargetUrl(prefillCode = '') {
+      const base = window.location.href.split('#')[0].split('?')[0];
+      const cleanCode = (prefillCode || '').trim().toUpperCase();
+      if (cleanCode) {
+        return `${base}?view=driver&vehicle=${encodeURIComponent(cleanCode)}`;
+      }
+      return `${base}?view=driver`;
+    }
+
+    function renderQrCodes(prefillCode = '') {
+      const url = buildQrTargetUrl(prefillCode);
+
+      const inlineEl = document.getElementById('inline-qrcode');
+      const modalEl = document.getElementById('modal-qrcode');
+      const inlineLabel = document.getElementById('qr-target-url-label');
+      const modalLabel = document.getElementById('modal-qr-url');
+
+      if (inlineLabel) inlineLabel.textContent = url;
+      if (modalLabel) modalLabel.textContent = url;
+
+      if (typeof QRCode !== 'undefined') {
+        if (inlineEl) {
+          inlineEl.innerHTML = '';
+          new QRCode(inlineEl, {
+            text: url,
+            width: 148,
+            height: 148,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M,
+          });
+        }
+        if (modalEl) {
+          modalEl.innerHTML = '';
+          new QRCode(modalEl, {
+            text: url,
+            width: 184,
+            height: 184,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M,
+          });
+        }
+      }
+    }
+
+    function simulateQrScan(prefillCode = '') {
+      document.getElementById('qr-modal').classList.add('hidden');
+      switchView('driver');
+      resetDriverForm(true);
+
+      const targetCode = (prefillCode || document.getElementById('qr-prefill-code').value || 'VH-001').trim().toUpperCase();
+      document.getElementById('vehicle-code-input').value = targetCode;
+      applyVehicleAutoFill(targetCode, true);
+      document.getElementById('driver-names').focus();
+      showToast(`QR Scanned! Vehicle ${targetCode} auto-filled.`);
+    }
+
+    // =======================================================================
+    // INITIALIZATION & EVENT LISTENERS
+    // =======================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      state.vehicles = loadFromStorage(STORAGE_KEYS.VEHICLES, SEED_VEHICLES);
+      state.logs = loadFromStorage(STORAGE_KEYS.LOGS, SEED_LOGS);
+      saveToStorage(STORAGE_KEYS.VEHICLES, state.vehicles);
+      saveToStorage(STORAGE_KEYS.LOGS, state.logs);
+
+      setDefaultDateTime();
+      populateDriverSelectors();
+      renderRecentMiniFeed();
+      renderQrCodes('');
+      updateHeaderPills();
+
+      // Check URL query params (e.g. from QR scan)
+      const params = new URLSearchParams(window.location.search);
+      const qVehicle = params.get('vehicle');
+      if (qVehicle) {
+        const upper = qVehicle.trim().toUpperCase();
+        document.getElementById('vehicle-code-input').value = upper;
+        applyVehicleAutoFill(upper, true);
+      }
+
+      // Tab navigation
+      document.querySelectorAll('.view-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchView(btn.dataset.view));
+      });
+
+      // Vehicle Code & Quick Select Auto-Fill listeners
+      document.getElementById('vehicle-code-input').addEventListener('input', (e) => {
+        applyVehicleAutoFill(e.target.value, true);
+      });
+      document.getElementById('vehicle-quick-select').addEventListener('change', (e) => {
+        const val = e.target.value;
+        document.getElementById('vehicle-code-input').value = val;
+        applyVehicleAutoFill(val, true);
+      });
+
+      // Opening / Closing Km distance preview
+      document.getElementById('opening-km').addEventListener('input', updateTripDistancePreview);
+      document.getElementById('closing-km').addEventListener('input', updateTripDistancePreview);
+
+      // TSAM Fuel toggle & auto-closing pump reading helper
+      document.getElementById('tsam-fuel-toggle').addEventListener('change', (e) => {
+        const fields = document.getElementById('tsam-fuel-fields');
+        if (e.target.checked) {
+          fields.classList.remove('hidden');
+        } else {
+          fields.classList.add('hidden');
+        }
+      });
+
+      const syncPumpClosing = () => {
+        const openVal = parseFloat(document.getElementById('pump-opening-reading').value);
+        const litresVal = parseFloat(document.getElementById('litres-filled').value);
+        const closeInput = document.getElementById('pump-closing-reading');
+        if (!isNaN(openVal) && !isNaN(litresVal) && litresVal > 0) {
+          closeInput.placeholder = `Auto: ${(openVal + litresVal).toFixed(2)}`;
+        }
+      };
+      document.getElementById('pump-opening-reading').addEventListener('input', syncPumpClosing);
+      document.getElementById('litres-filled').addEventListener('input', syncPumpClosing);
+
+      // Photo file input
+      document.getElementById('defect-photos-input').addEventListener('change', (e) => {
+        handlePhotoFiles(e.target.files);
+      });
+
+      // Driver form submit & reset
+      document.getElementById('driver-log-form').addEventListener('submit', handleDriverFormSubmit);
+      document.getElementById('reset-driver-form-btn').addEventListener('click', () => resetDriverForm(true));
+
+      // Admin filters
+      ['filter-search', 'filter-purpose', 'filter-fuel', 'filter-defects'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', renderAdminLogsView);
+        document.getElementById(id).addEventListener('change', renderAdminLogsView);
+      });
+
+      // Excel & CSV Export
+      document.getElementById('export-excel-btn').addEventListener('click', exportToExcel);
+      document.getElementById('export-csv-btn').addEventListener('click', exportToCsv);
+
+      // Vehicle DB Form & Controls
+      document.getElementById('vehicle-db-form').addEventListener('submit', handleVehicleFormSubmit);
+      document.getElementById('cancel-edit-vehicle-btn').addEventListener('click', resetVehicleForm);
+      document.getElementById('toggle-show-sold-btn').addEventListener('click', () => {
+        state.showSoldVehicles = !state.showSoldVehicles;
+        renderVehiclesTable();
+      });
+
+      // QR Modal controls
+      document.getElementById('open-qr-modal-btn').addEventListener('click', () => {
+        renderQrCodes(document.getElementById('qr-prefill-code').value);
+        document.getElementById('qr-modal').classList.remove('hidden');
+        lucide.createIcons();
+      });
+      document.getElementById('close-qr-modal-btn').addEventListener('click', () => {
+        document.getElementById('qr-modal').classList.add('hidden');
+      });
+      document.getElementById('qr-prefill-code').addEventListener('input', (e) => {
+        renderQrCodes(e.target.value);
+      });
+      document.getElementById('simulate-scan-btn').addEventListener('click', () => {
+        const currentCode = document.getElementById('vehicle-code-input').value || 'VH-001';
+        simulateQrScan(currentCode);
+      });
+      document.getElementById('modal-simulate-scan-btn').addEventListener('click', () => {
+        simulateQrScan(document.getElementById('qr-prefill-code').value || 'VH-001');
+      });
+      document.getElementById('copy-qr-link-btn').addEventListener('click', () => {
+        const url = buildQrTargetUrl(document.getElementById('qr-prefill-code').value);
+        const tempInput = document.createElement('input');
+        tempInput.value = url;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        try {
+          document.execCommand('copy');
+          showToast('QR check-in URL copied to clipboard.');
+        } catch (err) {
+          showToast('Could not copy URL automatically.', 'error');
+        }
+        document.body.removeChild(tempInput);
+      });
+
+      // Detail Modal close
+      document.getElementById('close-detail-modal-btn').addEventListener('click', () => {
+        document.getElementById('detail-modal').classList.add('hidden');
+      });
+
+      // Confirm Modal buttons
+      document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirmModal);
+      document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+        if (typeof state.confirmCallback === 'function') {
+          state.confirmCallback();
+        }
+        closeConfirmModal();
+      });
+
+      // Close modals on backdrop click
+      ['qr-modal', 'detail-modal', 'confirm-modal'].forEach((modalId) => {
+        document.getElementById(modalId).addEventListener('click', (e) => {
+          if (e.target.id === modalId) {
+            if (modalId === 'confirm-modal') closeConfirmModal();
+            else document.getElementById(modalId).classList.add('hidden');
+          }
+        });
+      });
+
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
